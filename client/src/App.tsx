@@ -18,8 +18,14 @@ import './App.css';
 type Page = 'files' | 'docs';
 type AuthState = 'checking' | 'locked' | 'open';
 
+// Deployment base path ('' at root, '/file_handler' behind a sub-path proxy).
+// Keeps the address bar in sync with the right URL for both deployments.
+const BASE_PATH = import.meta.env.BASE_URL.replace(/\/+$/, '');
+const FILES_PATH = `${BASE_PATH}/`;
+const DOCS_PATH = `${BASE_PATH}/doc`;
+
 function getInitialPage(): Page {
-  return window.location.pathname === '/doc' ? 'docs' : 'files';
+  return window.location.pathname === DOCS_PATH ? 'docs' : 'files';
 }
 
 let tabIdCounter = 0;
@@ -88,7 +94,7 @@ export default function App() {
 
   // Sync URL with page state
   useEffect(() => {
-    const desiredPath = page === 'docs' ? '/doc' : '/';
+    const desiredPath = page === 'docs' ? DOCS_PATH : FILES_PATH;
     if (window.location.pathname !== desiredPath) {
       window.history.pushState(null, '', desiredPath);
     }
