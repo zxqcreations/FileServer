@@ -142,3 +142,149 @@ describe('GET /api/download', () => {
     expect(res.statusCode).toBe(403);
   });
 });
+
+describe('auth', () => {
+  const settingsPath = resolve(process.cwd(), 'auth-settings.json');
+  let authApp: FastifyInstance;
+
+  beforeAll(async () => {
+    // Start from a clean slate: no persisted password file.
+    await rm(settingsPath, { force: true });
+    authApp = await buildApp();
+    await authApp.ready();
+  });
+
+  afterAll(async () => {
+    await authApp.close();
+    // Never leave an enabled password behind for other runs.
+    await rm(settingsPath, { force: true });
+  });
+
+  it('reports authRequired=false when no password is set', async () => {
+    const res = await authApp.inject({ method: 'GET', url: '/api/auth/status' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.authRequired).toBe(false);
+  });
+
+  it('allows API access without a token while auth is disabled', async () => {
+    const res = await authApp.inject({ method: 'GET', url: '/api/files' });
+    expect(res.statusCode).toBe(200);
+  });
+
+  it('rejects login while auth is disabled', async () => {
+    const res = await authApp.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: { password: '' },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe('AUTH_NOT_REQUIRED');
+  });
+
+  it('enables password protection', async () => {
+    const res = await authApp.inject({
+      method: 'POST',
+      url: '/api/auth/password',
+      payload: { newPassword: 'test-secret' },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.authRequired).toBe(true);
+  });
+
+  it('rejects API access without a token once auth is enabled', async () => {
+    const res = await authApp.inject({ method: 'GET', url: '/api/files' });
+    expect(res.statusCode).toBe(401);
+    expect(res.json().error.code).toBe('UNAUTHORIZED');
+  });
+
+  it('rejects an invalid token', async () => {
+    const res = await authApp.inject({
+      method: 'GET',
+      url: '/api/files',
+      headers: { 'x-auth-token': 'wrong-password' },
+    });
+    expect(res.statusCode).toBe(401);
+  });
+
+  it('accepts a valid token via header', async () => {
+    const res = await authApp.inject({
+      method: 'GET',
+      url: '/api/files',
+      headers: { 'x-auth-token': 'test-secret' },
+    });
+    expect(res.statusCode).toBe(200);
+  });
+
+  it('accepts a valid token via query parameter', async () => {
+    const res = await authApp.inject({
+      method: 'GET',
+      url: '/api/files?token=test-secret',
+    });
+    expect(res.statusCode).toBe(200);
+  });
+
+  it('logs in with the correct password and rejects a wrong one', async () => {
+    const bad = await authApp.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: { password: 'nope' },
+    });
+    expect(bad.statusCode).toBe(401);
+
+    const good = await authApp.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: { password: 'test-secret' },
+    });
+    expect(good.statusCode).toBe(200);
+    expect(good.json().data.token).toBe('test-secret');
+  });
+
+  it('requires authorization to change the password while enabled', async () => {
+    const unauthorized = await authApp.inject({
+      method: 'POST',
+      url: '/api/auth/password',
+      payload: { currentPassword: 'wrong', newPassword: 'x' },
+    });
+    expect(unauthorized.statusCode).toBe(401);
+
+    const authorized = await authApp.inject({
+      method: 'POST',
+      url: '/api/auth/password',
+      headers: { 'x-auth-token': 'test-secret' },
+      payload: { newPassword: 'test-secret-2' },
+    });
+    expect(authorized.statusCode).toBe(200);
+    expect(authorized.json().data.authRequired).toBe(true);
+  });
+
+  it('rejects the old password after a change', async () => {
+    const res = await authApp.inject({
+      method: 'GET',
+      url: '/api/files',
+      headers: { 'x-auth-token': 'test-secret' },
+    });
+    expect(res.statusCode).toBe(401);
+
+    const res2 = await authApp.inject({
+      method: 'GET',
+      url: '/api/files',
+      headers: { 'x-auth-token': 'test-secret-2' },
+    });
+    expect(res2.statusCode).toBe(200);
+  });
+
+  it('disables password protection with an empty new password', async () => {
+    const res = await authApp.inject({
+      method: 'POST',
+      url: '/api/auth/password',
+      headers: { 'x-auth-token': 'test-secret-2' },
+      payload: { newPassword: '' },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.authRequired).toBe(false);
+
+    const files = await authApp.inject({ method: 'GET', url: '/api/files' });
+    expect(files.statusCode).toBe(200);
+  });
+});

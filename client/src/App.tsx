@@ -6,12 +6,17 @@ import ApiDocs from './components/ApiDocs.js';
 import ThemeToggle from './components/ThemeToggle.js';
 import ResizeHandle from './components/ResizeHandle.js';
 import TabBar, { type Tab, MAX_TABS } from './components/TabBar.js';
+import AuthGate from './components/AuthGate.js';
+import SettingsModal from './components/SettingsModal.js';
 import { useTheme } from './hooks/useTheme.js';
 import { useWebSocket } from './hooks/useWebSocket.js';
+import { fetchAuthStatus, verifyLogin } from './lib/api.js';
+import { clearToken, getToken } from './lib/auth.js';
 import { FileItem } from './lib/api.js';
 import './App.css';
 
 type Page = 'files' | 'docs';
+type AuthState = 'checking' | 'locked' | 'open';
 
 function getInitialPage(): Page {
   return window.location.pathname === '/doc' ? 'docs' : 'files';
@@ -26,6 +31,11 @@ export default function App() {
   const [page, setPage] = useState<Page>(getInitialPage);
   const [refreshKey, setRefreshKey] = useState(0);
 
+  // Auth state
+  const [authState, setAuthState] = useState<AuthState>('checking');
+  const [authRequired, setAuthRequired] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
   // Tab state
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
@@ -35,6 +45,46 @@ export default function App() {
 
   // Theme
   const { theme, toggle: toggleTheme } = useTheme();
+
+  // Check password protection once on load
+  useEffect(() => {
+    let cancelled = false;
+
+    const unlock = () => {
+      if (!cancelled) setAuthState('open');
+    };
+
+    (async () => {
+      try {
+        const required = await fetchAuthStatus();
+        if (cancelled) return;
+        setAuthRequired(required);
+        if (!required) {
+          unlock();
+          return;
+        }
+        const token = getToken();
+        if (!token) {
+          setAuthState('locked');
+          return;
+        }
+        const valid = await verifyLogin(token);
+        if (cancelled) return;
+        if (valid) {
+          unlock();
+        } else {
+          clearToken();
+          setAuthState('locked');
+        }
+      } catch {
+        if (!cancelled) setAuthState('locked');
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Sync URL with page state
   useEffect(() => {
@@ -128,6 +178,20 @@ export default function App() {
     document.documentElement.style.setProperty('--sidebar-width', `${width}px`);
   }, []);
 
+  if (authState === 'checking') {
+    return (
+      <div className="auth-gate">
+        <div className="empty-state">
+          <p>Loading…</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (authState === 'locked') {
+    return <AuthGate onUnlocked={() => setAuthState('open')} />;
+  }
+
   return (
     <div className="app">
       <header className="app-header">
@@ -156,8 +220,23 @@ export default function App() {
             />
           )}
           <ThemeToggle theme={theme} onToggle={toggleTheme} />
+          <button
+            className="icon-button"
+            onClick={() => setSettingsOpen(true)}
+            title="Settings"
+            aria-label="Settings"
+          >
+            ⚙
+          </button>
         </div>
       </header>
+
+      <SettingsModal
+        open={settingsOpen}
+        authRequired={authRequired}
+        onClose={() => setSettingsOpen(false)}
+        onAuthChanged={(required) => setAuthRequired(required)}
+      />
 
       {page === 'docs' ? (
         <div className="main-panel" style={{ flex: 1 }}>

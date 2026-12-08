@@ -8,3 +8,5 @@ file_storage/*
 test-results/
 playwright-report/
 .env
+auth-settings.json
+auth-settings.json.tmp

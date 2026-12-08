@@ -237,6 +237,56 @@ curl "http://localhost:3000/api/preview?path=large.log&maxBytes=65536"</code></p
   </div>
 </div>
 
+<!-- GET /api/auth/status -->
+<div class="endpoint">
+  <div class="ep-header">
+    <span class="method GET">GET</span>
+    <span class="path">/api/auth/status</span>
+    <span style="color:var(--muted);font-size:13px">Check whether password protection is enabled</span>
+  </div>
+  <div class="ep-body">
+    <h4>Response</h4>
+    <pre><code>{
+  "success": true,
+  "data": { "authRequired": false }
+}</code></pre>
+  </div>
+</div>
+
+<!-- POST /api/auth/login -->
+<div class="endpoint">
+  <div class="ep-header">
+    <span class="method POST">POST</span>
+    <span class="path">/api/auth/login</span>
+    <span style="color:var(--muted);font-size:13px">Verify the access password</span>
+  </div>
+  <div class="ep-body">
+    <h4>Request Body</h4>
+    <pre><code>{ "password": "secret" }</code></pre>
+    <h4>Response</h4>
+    <pre><code>{ "success": true, "data": { "token": "secret" } }</code></pre>
+    <p>Returns <strong>401</strong> when the password is wrong.</p>
+  </div>
+</div>
+
+<!-- POST /api/auth/password -->
+<div class="endpoint">
+  <div class="ep-header">
+    <span class="method POST">POST</span>
+    <span class="path">/api/auth/password</span>
+    <span style="color:var(--muted);font-size:13px">Set, change or disable the access password</span>
+  </div>
+  <div class="ep-body">
+    <h4>Request Body</h4>
+    <pre><code>{
+  "newPassword": "new-secret",      // empty string disables protection
+  "currentPassword": "old-secret"   // required when protection is enabled
+}</code></pre>
+    <h4>Response</h4>
+    <pre><code>{ "success": true, "data": { "authRequired": true } }</code></pre>
+  </div>
+</div>
+
 <!-- GET /health -->
 <div class="endpoint">
   <div class="ep-header">
@@ -259,6 +309,7 @@ curl "http://localhost:3000/api/preview?path=large.log&maxBytes=65536"</code></p
 <h2>Error Codes</h2>
 <table>
   <tr><th>Code</th><th>HTTP Status</th><th>Meaning</th></tr>
+  <tr><td><code>UNAUTHORIZED</code></td><td>401</td><td>Missing or wrong access password (when protection is enabled)</td></tr>
   <tr><td><code>PATH_TRAVERSAL</code></td><td>403</td><td>Path attempted to escape storage root</td></tr>
   <tr><td><code>FILE_NOT_FOUND</code></td><td>404</td><td>File or directory does not exist</td></tr>
   <tr><td><code>NOT_A_DIRECTORY</code></td><td>400</td><td>Tried to list files on a non-directory</td></tr>
@@ -283,7 +334,7 @@ curl "http://localhost:3000/api/preview?path=large.log&maxBytes=65536"</code></p
   <li>Symlinks pointing outside the storage root are detected and blocked.</li>
   <li>Large files are streamed — no size limits on downloads (disk capacity only).</li>
   <li>Uploads have a configurable max file size (default <strong>10 GB</strong>).</li>
-  <li>No authentication required — designed for trusted internal networks.</li>
+  <li>Optional password protection: when enabled in the web UI settings, all <code>/api/*</code> endpoints (except the auth endpoints) require the <code>x-auth-token</code> header or a <code>token</code> query parameter matching the access password.</li>
   <li>Long connections are supported with a 2-hour keep-alive timeout.</li>
 </ul>
 

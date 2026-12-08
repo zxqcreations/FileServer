@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { getToken } from '../lib/auth.js';
 
 export interface UploadEvent {
   type: 'upload';
@@ -25,7 +26,11 @@ export function useWebSocket({ onUpload }: Options) {
       if (stopped) return;
 
       const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${protocol}//${location.host}/api/ws`);
+      // Respect the deployment base path and attach the auth token.
+      const basePath = import.meta.env.BASE_URL.replace(/\/+$/, '');
+      const token = getToken();
+      const authQuery = token ? `?token=${encodeURIComponent(token)}` : '';
+      const ws = new WebSocket(`${protocol}//${location.host}${basePath}/api/ws${authQuery}`);
 
       ws.onopen = () => {
         retryMs.current = 1000; // reset backoff
