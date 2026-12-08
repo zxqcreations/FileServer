@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { FileItem, fetchFileList } from '../lib/api.js';
 import ContextMenu, { type ContextMenuAction } from './ContextMenu.js';
 import Modal from './ui/Modal.js';
-import { deleteFile as apiDelete, moveFile, copyFile, createDirectory } from '../lib/api.js';
+import { deleteFile as apiDelete, moveFile, copyFile, createDirectory, getDownloadUrl } from '../lib/api.js';
 
 interface TreeNode {
   item: FileItem;
@@ -245,7 +245,7 @@ export default function FileTree({ selectedFilePath, onSelectFile, onRefresh }: 
         label: 'Download',
         icon: '↓',
         onClick: () => {
-          window.open(`/api/download?path=${encodeURIComponent(node.path)}`, '_blank');
+          window.open(getDownloadUrl(node.path), '_blank');
         },
       });
     }
